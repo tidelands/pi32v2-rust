@@ -23,16 +23,20 @@ This branch is the release tag `1.100.1` with the pi32v2 port on top:
   pi32v2 LLVM toolchain's runtime library (`libclang_rt.builtins.a`), which a program that uses them links;
 - `sqrt` of an `f32` (`core::f32::math::sqrt`, and the C symbol `sqrtf`) with the CPU's CORDIC instruction, `copex`,
   exact as before; the CPU has no square root instruction;
+- the target feature **`copex`** for that instruction: `cfg(target_feature = "copex")`, `#[target_feature(enable =
+  "copex")]` and `-C target-feature=+copex` or `-copex`. The CPUs `r3` (the default) and `ac791n` have it, `generic`
+  doesn't. The packaged `core` is built for `r3`: a program without `copex` needs a `core` of its own
+  (`-Zbuild-std=core`), or its `sqrt` still uses the instruction;
 - empty struct arguments passed as clang passes them (by reference to a copy), not left out; a C-ABI function
   returning a zero-sized struct, which clang returns through a hidden pointer and rustc can't yet, is a compile
   error (naked functions excepted). `i128` goes in words, as LLVM's runtime calls take it, not as clang's
   `_BitInt(128)`.
 
 The code generator is LLVM's PI32V2 target from [jvitkauskas/pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm)
-(LLVM 23.1.8, release `pi32v2-23.1.8-5`, the latest): rustc is built against that LLVM (`bootstrap.pi32v2.toml`), not
-against its own `src/llvm-project`, which this build does not need. Releases before `pi32v2-23.1.7-1` miscompile some
-64-bit code (a register pair spilled and reloaded, the flags of a pair shifted by a constant). From release
-`pi32v2-23.1.6-1` on, a panic with `-Cpanic=immediate-abort` is a trap instruction rather than a call to `abort()`, C's `__int128`
+(LLVM 23.1.8, release `pi32v2-23.1.8-6`, the latest): rustc is built against that LLVM (`bootstrap.pi32v2.toml`), not
+against its own `src/llvm-project`, which this build does not need. It has to be that release or a later one: with an
+earlier LLVM, which doesn't know the feature `copex`, rustc stops at any program for pi32v2 ("'+copex' is not a
+recognized feature for this target"). From release `pi32v2-23.1.6-1` on, a panic with `-Cpanic=immediate-abort` is a trap instruction rather than a call to `abort()`, C's `__int128`
 (`clang -fforce-enable-int128`) is laid out and passed as Rust's `i128`, and `-C target-cpu=ac791n` makes the
 assembler warn about the instructions that chip runs differently, in `asm!` too. With cross-language LTO
 (`-Clinker-plugin-lto`), the linker's LLVM generates the code, so `ld.lld` must be from the same release or a later one.
@@ -63,7 +67,7 @@ C's `__int128` in both directions; and `sqrt` of an `f32` for every significand.
 `tests/codegen-llvm/pi32v2-interrupt.rs`, `tests/assembly-llvm/pi32v2-interrupt-trap.rs`, `tests/ui/asm/pi32v2/`,
 `tests/ui/feature-gates/feature-gate-abi-pi32v2-interrupt.rs`.
 
-8- and 16-bit atomics need that release for two toolchain fixes
+8- and 16-bit atomics need the toolchain of release `pi32v2-23.1.6-1` or later for two fixes
 ([pi32v2-isa#3](https://github.com/jvitkauskas/pi32v2-isa/pull/3) in the runtime,
 [pi32v2-llvm#2](https://github.com/jvitkauskas/pi32v2-llvm/pull/2) in the compiler).
 

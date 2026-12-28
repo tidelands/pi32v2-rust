@@ -48,6 +48,7 @@ TESTS = [
     "tests/codegen-llvm/pi32v2-wide-int-abi.rs", "tests/codegen-llvm/pi32v2-zst-abi.rs",
     "tests/ui/abi/pi32v2-zst-return.rs", "tests/ui/asm/pi32v2",
     "tests/ui/feature-gates/feature-gate-abi-pi32v2-interrupt.rs", "tests/ui/check-cfg/well-known-values.rs",
+    "tests/ui/check-cfg/target_feature.rs",
     "tests/ui/print-request/print-calling-conventions.rs",
 ]
 

@@ -12,10 +12,9 @@ JieLi's pi32v2, the CPU of the AC79 chips (such as the AC791N in M-VAVE's FM-1 a
 
 The code generator is the PI32V2 target of the [pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm) fork of
 LLVM, which upstream LLVM doesn't have: build rustc against that LLVM (`llvm-config` in `bootstrap.toml`), not against
-its own `src/llvm-project`. Its `pi32v2` branch is LLVM 23.1.8; use the latest release, `pi32v2-23.1.8-5`, as earlier
-ones than `pi32v2-23.1.7-1` miscompile some 64-bit code (a register pair spilled and reloaded, the flags of a pair
-shifted by a constant). What this page says about traps, `__int128`, the `ac791n` warnings and reassembling
-`--emit=asm` output needs release `pi32v2-23.1.6-1` or later.
+its own `src/llvm-project`. Its `pi32v2` branch is LLVM 23.1.8; it has to be release `pi32v2-23.1.8-6` or
+later. An earlier one doesn't know the target feature `copex`, and rustc stops at any program for the target
+("'+copex' is not a recognized feature for this target").
 
 - `no_std` only: `core`, built with `-Zbuild-std=core`, and `alloc` with an allocator, built with
   `-Zbuild-std=core,alloc`.
@@ -23,6 +22,10 @@ shifted by a constant). What this page says about traps, `__int128`, the `ac791n
   (`clang -target pi32v2 -mcpu=r3`). `-C target-cpu=ac791n` generates the same code, and makes the assembler warn
   about the instructions that chip's hardware runs differently, in `asm!` and `global_asm!` too ("popcnt.rr does
   nothing on the AC791N").
+- The target feature `copex` is the CPU's CORDIC instruction, which `sqrt` of an `f32` uses. `r3` and `ac791n` have
+  it, `generic` doesn't, and `-C target-feature=+copex` or `-copex` changes that. The flags apply to the crates they
+  compile: a `core` built for `r3`, as in the packages of this port, keeps its `sqrt` with the instruction, so a
+  program without `copex` builds `core` too, with `-Zbuild-std=core`.
 - The C ABI is clang's for the target: arguments in `r0`-`r3`, then the stack, aggregates (empty structs too) by
   reference to a copy, aggregate results through a hidden pointer, and `r4`-`r15` and `rets` preserved. `i128` and
   `f128` go in words, as LLVM passes them to its own runtime calls (which compiler-builtins defines), not as clang's
@@ -40,8 +43,8 @@ shifted by a constant). What this page says about traps, `__int128`, the `ac791n
   compare-and-swap are calls to `__sync_*` functions, which the pi32v2 LLVM toolchain's runtime library defines
   (`lib/clang/23/lib/pi32v2/libclang_rt.builtins.a`; they mask interrupts for the operation). A program that uses
   them adds that library to its link; one that only loads and stores needs nothing. There are no 64-bit atomics.
-  8- and 16-bit atomics need that release too: before it, the runtime's 1- and 2-byte functions mishandled a
-  compare-and-swap whose expected value has its top bit set
+  8- and 16-bit atomics need the toolchain of release `pi32v2-23.1.6-1` or later: before it, the runtime's 1- and
+  2-byte functions mishandled a compare-and-swap whose expected value has its top bit set
   ([pi32v2-isa#3](https://github.com/jvitkauskas/pi32v2-isa/pull/3)), and the compiler stopped on such an atomic
   kept on the stack ([pi32v2-llvm#2](https://github.com/jvitkauskas/pi32v2-llvm/pull/2)).
 - Panics: a trap is `btbclr`, which the AC791N takes as an illegal instruction (its CPU exception, with `EMU_MSG` 2),

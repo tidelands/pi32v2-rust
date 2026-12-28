@@ -69,6 +69,7 @@ LL |     cfg!(target_feature = "_UNEXPECTED_VALUE");
 `clflushopt`
 `cmpxchg16b`
 `concurrent-functions`
+`copex`
 `coprocessor`
 `crc`
 `crt-static`
