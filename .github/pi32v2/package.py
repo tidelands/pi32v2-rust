@@ -195,7 +195,8 @@ def libraries(src, prefix, cargo, work):
         "-Zbuild-std-features=compiler-builtins-mem", cwd=work, env=env)
     lib = prefix / "lib" / "rustlib" / TARGET / "lib"
     lib.mkdir(parents=True)
-    built = sorted(f for f in (work / "target" / TARGET / "release" / "deps").glob("*.rlib")
+    # (in release/deps, or from cargo 1.100 on in release/build/<crate>/<hash>/out)
+    built = sorted(f for f in (work / "target" / TARGET / "release").rglob("lib*-*.rlib")
                    if not f.name.startswith("libempty-"))
     for f in built:
         shutil.copy2(f, lib)
