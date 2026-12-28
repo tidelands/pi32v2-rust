@@ -3,7 +3,7 @@ use crate::spec::{
 };
 
 /// JieLi's pi32v2, the CPU of the AC79 chips (the AC791N in M-VAVE's FM-1 and SMK-37), bare metal,
-/// with the pi32v2-llvm fork's LLVM (https://github.com/jvitkauskas/pi32v2-llvm). See the
+/// with the pi32v2-llvm fork's LLVM (https://github.com/tidelands/pi32v2-llvm). See the
 /// platform-support page.
 pub(crate) fn target() -> Target {
     Target {

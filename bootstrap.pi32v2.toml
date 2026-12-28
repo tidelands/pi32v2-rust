@@ -15,6 +15,6 @@ tools = []
 channel = "dev"
 
 [target.x86_64-unknown-linux-gnu]
-# an LLVM built from https://github.com/jvitkauskas/pi32v2-llvm with -DLLVM_TARGETS_TO_BUILD=X86
+# an LLVM built from https://github.com/tidelands/pi32v2-llvm with -DLLVM_TARGETS_TO_BUILD=X86
 # -DLLVM_EXPERIMENTAL_TARGETS_TO_BUILD=PI32V2, installed; the host's backend is needed for build scripts
 llvm-config = "/path/to/llvm-rust/bin/llvm-config"

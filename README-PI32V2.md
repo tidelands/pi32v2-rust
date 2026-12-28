@@ -1,9 +1,9 @@
 # pi32v2-rust
 
-Rust 1.100.1 with a proof-of-concept port to **pi32v2**, the CPU core of JieLi's AC79 chips (the AC791N in the
+Rust 1.101.0 with a proof-of-concept port to **pi32v2**, the CPU core of JieLi's AC79 chips (the AC791N in the
 M-VAVE FM-1 and SMK-37 Pro). Unofficial; not affiliated with the Rust project, JieLi or M-VAVE.
 
-This branch is the release tag `1.100.1` with the pi32v2 port on top:
+This branch is the release tag `1.101.0` with the pi32v2 port on top:
 
 - `compiler/rustc_llvm`: pi32v2 among the LLVM targets rustc initializes;
 - `compiler/rustc_target/src/callconv/pi32v2.rs`: the C calling convention, as clang lowers it for the target
@@ -32,7 +32,7 @@ This branch is the release tag `1.100.1` with the pi32v2 port on top:
   error (naked functions excepted). `i128` goes in words, as LLVM's runtime calls take it, not as clang's
   `_BitInt(128)`.
 
-The code generator is LLVM's PI32V2 target from [jvitkauskas/pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm)
+The code generator is LLVM's PI32V2 target from [tidelands/pi32v2-llvm](https://github.com/tidelands/pi32v2-llvm)
 (LLVM 23.1.8, release `pi32v2-23.1.8-6`, the latest): rustc is built against that LLVM (`bootstrap.pi32v2.toml`), not
 against its own `src/llvm-project`, which this build does not need. It has to be that release or a later one: with an
 earlier LLVM, which doesn't know the feature `copex`, rustc stops at any program for pi32v2 ("'+copex' is not a
@@ -52,13 +52,13 @@ cp bootstrap.pi32v2.toml bootstrap.toml     # set llvm-config in it
 RUSTC_BOOTSTRAP=1 RUSTC=build/host/stage1/bin/rustc cargo build --release --target pi32v2-unknown-none -Zbuild-std=core
 ```
 
-A tag `pi32v2-<Rust version>-<n>` (`pi32v2-1.100.1-2`) makes GitHub Actions build a package for Linux (x64, arm64),
+A tag `pi32v2-<Rust version>-<n>` (`pi32v2-1.101.0-1`) makes GitHub Actions build a package for Linux (x64, arm64),
 Windows (x64) and macOS (arm64, x64) and publish them as a release: rustc and rustdoc, the computer's own standard
 library, `core` and `alloc` built for pi32v2, and the libraries' sources for `-Zbuild-std`
 (`.github/workflows/pi32v2-release.yml`, which names the pi32v2 LLVM toolchain release it builds on, and
 `.github/pi32v2/package.py`, which also builds the package on your own computer).
 
-Tested on an FM-1 and an SMK-37 (from RAM, through [m-apps](https://github.com/jvitkauskas/m-apps)): a Rust TIMER5
+Tested on an FM-1 and an SMK-37 (from RAM, through [m-apps](https://github.com/tidelands/m-apps)): a Rust TIMER5
 handler, `extern "pi32v2-interrupt"`, at 10 kHz over a computation that came out the same with and without it; `icfg`
 and `csync` through `asm!`; a bounds-check failure ending in the CPU exception; compare-and-swap, swap, fetch-add,
 min/max and `AtomicBool` operations through the toolchain's `__sync_*` functions; `u128` passed between Rust and
@@ -68,8 +68,8 @@ C's `__int128` in both directions; and `sqrt` of an `f32` for every significand.
 `tests/ui/feature-gates/feature-gate-abi-pi32v2-interrupt.rs`.
 
 8- and 16-bit atomics need the toolchain of release `pi32v2-23.1.6-1` or later for two fixes
-([pi32v2-isa#3](https://github.com/jvitkauskas/pi32v2-isa/pull/3) in the runtime,
-[pi32v2-llvm#2](https://github.com/jvitkauskas/pi32v2-llvm/pull/2) in the compiler).
+([pi32v2-isa#3](https://github.com/tidelands/pi32v2-isa/pull/3) in the runtime,
+[pi32v2-llvm#2](https://github.com/tidelands/pi32v2-llvm/pull/2) in the compiler).
 
 Not there yet: 64-bit atomics, `i64` operands in `asm!`, returning zero-sized structs through the C ABI, crate metadata in an object file (an `rlib`'s
 raw metadata members make `ld.lld` warn), and `std`.

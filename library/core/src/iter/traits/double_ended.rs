@@ -187,13 +187,39 @@ pub const trait DoubleEndedIterator: [const] Iterator {
     #[unstable(feature = "iter_advance_by", issue = "77404")]
     #[rustc_non_const_trait_method]
     fn advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>> {
-        for i in 0..n {
-            if self.next_back().is_none() {
-                // SAFETY: `i` is always less than `n`.
-                return Err(unsafe { NonZero::new_unchecked(n - i) });
+        /// Helper trait to specialize `advance_back_by` via `try_rfold` for `Sized` iterators.
+        trait SpecAdvanceBackBy {
+            fn spec_advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>>;
+        }
+
+        impl<I: DoubleEndedIterator + ?Sized> SpecAdvanceBackBy for I {
+            default fn spec_advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>> {
+                for i in 0..n {
+                    if self.next_back().is_none() {
+                        // SAFETY: `i` is always less than `n`.
+                        return Err(unsafe { NonZero::new_unchecked(n - i) });
+                    }
+                }
+                Ok(())
             }
         }
-        Ok(())
+
+        impl<I: DoubleEndedIterator> SpecAdvanceBackBy for I {
+            fn spec_advance_back_by(&mut self, n: usize) -> Result<(), NonZero<usize>> {
+                let Some(n) = NonZero::new(n) else {
+                    return Ok(());
+                };
+
+                let res = self.try_rfold(n, |n, _| NonZero::new(n.get() - 1));
+
+                match res {
+                    None => Ok(()),
+                    Some(n) => Err(n),
+                }
+            }
+        }
+
+        self.spec_advance_back_by(n)
     }
 
     /// Returns the `n`th element from the end of the iterator.
@@ -241,9 +267,7 @@ pub const trait DoubleEndedIterator: [const] Iterator {
     #[stable(feature = "iter_nth_back", since = "1.37.0")]
     #[rustc_non_const_trait_method]
     fn nth_back(&mut self, n: usize) -> Option<Self::Item> {
-        if self.advance_back_by(n).is_err() {
-            return None;
-        }
+        self.advance_back_by(n).ok()?;
         self.next_back()
     }
 

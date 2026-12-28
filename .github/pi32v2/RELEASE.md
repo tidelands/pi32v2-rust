@@ -1,7 +1,7 @@
 pi32v2 Rust @VERSION@: rustc @RUST@ with the target `pi32v2-unknown-none`, for **pi32v2**, the CPU core of JieLi's
 AC79 chips (the AC791N in the M-VAVE FM-1 and SMK-37 Pro / Elite), built from this repository's `pi32v2` branch
 (@COMMIT@) on the LLVM of the pi32v2 LLVM toolchain
-[@LLVM@](https://github.com/jvitkauskas/pi32v2-llvm/releases/tag/@LLVM@). Unofficial; not affiliated with the
+[@LLVM@](https://github.com/tidelands/pi32v2-llvm/releases/tag/@LLVM@). Unofficial; not affiliated with the
 Rust project, JieLi or M-VAVE.
 
 | Package | For |
@@ -30,8 +30,8 @@ or, without rustup, `RUSTC=<directory>/bin/rustc cargo build ...`. It is a night
 
 Linking takes `ld.lld` of the pi32v2 LLVM toolchain, @LLVM@ or a later one of the same LLVM, on `PATH` or named
 with `-C linker=`. The computer's own C toolchain is needed as with any rustc. How to use the target:
-[README-PI32V2.md](https://github.com/jvitkauskas/pi32v2-rust/blob/@COMMIT@/README-PI32V2.md) and its
-[platform page](https://github.com/jvitkauskas/pi32v2-rust/blob/@COMMIT@/src/doc/rustc/src/platform-support/pi32v2-unknown-none.md).
+[README-PI32V2.md](https://github.com/tidelands/pi32v2-rust/blob/@COMMIT@/README-PI32V2.md) and its
+[platform page](https://github.com/tidelands/pi32v2-rust/blob/@COMMIT@/src/doc/rustc/src/platform-support/pi32v2-unknown-none.md).
 
 macOS marks downloads from a browser as quarantined; `xattr -dr com.apple.quarantine pi32v2-rust-@VERSION@-macos-*`
 lets the unsigned tools run.

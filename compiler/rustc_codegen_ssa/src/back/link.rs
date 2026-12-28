@@ -32,8 +32,8 @@ use rustc_middle::middle::debugger_visualizer::DebuggerVisualizerFile;
 use rustc_middle::middle::dependency_format::Linkage;
 use rustc_middle::middle::exported_symbols::SymbolExportKind;
 use rustc_session::config::{
-    self, CFGuard, DebugInfo, InstrumentMcount, LinkerFeaturesCli, LinkerJobs, OutFileName,
-    OutputFilenames, OutputType, PrintKind, SplitDwarfKind, Strip,
+    self, CFGuard, DebugInfo, InstrumentMcount, JobsMode, LinkerFeaturesCli, LinkerJobs,
+    OutFileName, OutputFilenames, OutputType, PrintKind, SplitDwarfKind, Strip,
 };
 use rustc_session::output::{check_file_is_writeable, invalid_output_for_target, out_filename};
 use rustc_session::search_paths::PathKind;
@@ -58,7 +58,7 @@ use super::linker::{self, Linker};
 use super::metadata::{MetadataPosition, create_wrapper_file};
 use super::rmeta_link::RmetaLinkCache;
 use super::rpath::{self, RPathConfig};
-use super::{apple, rmeta_link, versioned_llvm_target};
+use super::{apple, rmeta_link, symbol_export, versioned_llvm_target};
 use crate::base::needs_allocator_shim_for_linking;
 use crate::{
     CodegenLintLevelSpecs, CompiledModule, CompiledModules, CrateInfo, NativeLib, SymbolExport,
@@ -1336,12 +1336,56 @@ fn link_natively(
         if matches!(flavor, LinkerFlavor::Gnu(Cc::Yes, Lld::Yes))
             && unknown_arg_regex.is_match(&out)
             && out.contains("-fuse-ld=lld")
-            && cmd.get_args().iter().any(|e| e.to_string_lossy() == "-fuse-ld=lld")
+            && cmd.get_args().iter().any(|e| e == "-fuse-ld=lld")
         {
             info!("linker output: {:?}", out);
             info!("The linker driver does not support `-fuse-ld=lld`. Retrying without it.");
             for arg in cmd.take_args() {
-                if arg.to_string_lossy() != "-fuse-ld=lld" {
+                if arg != "-fuse-ld=lld" {
+                    cmd.arg(arg);
+                }
+            }
+            info!("{cmd:?}");
+            continue;
+        }
+
+        // Check if linking failed with an error message that the linker doesn't recognise the
+        // cortex-a53 mitigation. We pass `-mfix-cortex-a53-843419` to CC-based linker drivers,
+        // which forward `--fix-cortex-a53-843419` to the linker itself, but either component may
+        // not recognise each flag. Notably this was only added to Clang in version 21.
+        if matches!(flavor, LinkerFlavor::Gnu(Cc::Yes, _))
+            && unknown_arg_regex.is_match(&out)
+            && out.contains("fix-cortex-a53-843419")
+            && cmd.get_args().iter().any(|e| e == "-mfix-cortex-a53-843419")
+        {
+            info!("linker output: {:?}", out);
+            info!(
+                "The linker or linker driver do not support `fix-cortex-a53-843419`. Retrying without it."
+            );
+            for arg in cmd.take_args() {
+                if arg != "-mfix-cortex-a53-843419" {
+                    cmd.arg(arg);
+                }
+            }
+            info!("{cmd:?}");
+            continue;
+        }
+
+        // Check if linking failed with an error message that indicates the linker doesn't
+        // recognize the `--no-rosegment` option. Some targets (e.g. LoongArch) pass it by default,
+        // but older GNU ld and some other linkers do not support it. If so, re-perform the link
+        // step without it.
+        let is_no_rosegment_arg =
+            |arg: &OsString| arg == "-Wl,--no-rosegment" || arg == "--no-rosegment";
+        if matches!(flavor, LinkerFlavor::Gnu(..))
+            && unknown_arg_regex.is_match(&out)
+            && out.contains("no-rosegment")
+            && cmd.get_args().iter().any(is_no_rosegment_arg)
+        {
+            info!("linker output: {:?}", out);
+            info!("The linker does not support `--no-rosegment`. Retrying without it.");
+            for arg in cmd.take_args() {
+                if !is_no_rosegment_arg(&arg) {
                     cmd.arg(arg);
                 }
             }
@@ -1784,7 +1828,11 @@ fn add_sanitizer_libraries(
         && (sess.opts.unstable_opts.sanitizer_cfi_diag.unwrap_or(false)
             || sess.opts.unstable_opts.sanitizer_cfi_recover.unwrap_or(false))
     {
-        link_sanitizer_runtime(sess, flavor, linker, "ubsan");
+        if sess.is_sanitizer_cfi_minimal_runtime_enabled() {
+            link_sanitizer_runtime(sess, flavor, linker, "ubsan_minimal");
+        } else {
+            link_sanitizer_runtime(sess, flavor, linker, "ubsan");
+        }
     }
 }
 
@@ -2401,6 +2449,16 @@ fn add_post_link_objects(
 /// Add arbitrary "pre-link" args defined by the target spec or from command line.
 /// FIXME: Determine where exactly these args need to be inserted.
 fn add_pre_link_args(cmd: &mut dyn Linker, sess: &Session, flavor: LinkerFlavor) {
+    // Emit the CC flag for the A53 mitigation early, as later linker args can override it if
+    // required with `-mno-fix-cortex-a53-843419`
+    if sess.target.arch == Arch::AArch64
+        && !sess.target.is_like_darwin
+        && sess.target.os != Os::Windows
+        && matches!(flavor, LinkerFlavor::Gnu(Cc::Yes, ..))
+    {
+        cmd.cc_arg("-mfix-cortex-a53-843419");
+    }
+
     if let Some(args) = sess.target.pre_link_args.get(&flavor) {
         cmd.verbatim_args(args.iter().map(Deref::deref));
     }
@@ -2763,10 +2821,6 @@ fn add_rpath_args(
     }
 }
 
-fn strip_numeric_suffix<'a>(base: &'a str, suffix: impl AsRef<str>, fallback: &'a str) -> &'a str {
-    if suffix.as_ref().parse::<u32>().is_ok() { base } else { fallback }
-}
-
 fn undecorate_c_symbol<'a>(
     name: &'a str,
     sess: &Session,
@@ -2779,47 +2833,11 @@ fn undecorate_c_symbol<'a>(
             name.strip_prefix('_')
         }
         BinaryFormat::Coff => {
-            // MSVC C++ mangled names start with '?' and use a completely different
-            // decorating scheme that includes '@@' as structural delimiters.
-            // They must not be subjected to C calling-convention undecoration.
-            if name.starts_with('?') {
-                return Some(name);
+            // COFF undecoration is shared with `symbol_edit`'s binary-level matching.
+            match symbol_export::coff_machine_for_arch(&sess.target.arch) {
+                Some(machine) => Some(symbol_export::undecorate_coff_symbol(name, machine, kind)),
+                None => Some(name),
             }
-            Some(match sess.target.arch {
-                Arch::X86 => {
-                    // COFF 32-bit: strip calling-convention decorations.
-                    if let Some(rest) = name.strip_prefix('@') {
-                        // fastcall: @foo@N -> foo
-                        rest.rsplit_once('@')
-                            .map(|(base, suffix)| strip_numeric_suffix(base, suffix, name))
-                            .unwrap_or(name)
-                    } else if let Some(stripped) = name.strip_prefix('_') {
-                        if let Some((base, suffix)) = stripped.rsplit_once('@') {
-                            // stdcall: _foo@N -> foo
-                            strip_numeric_suffix(base, suffix, stripped)
-                        } else {
-                            // cdecl: _foo -> foo
-                            stripped
-                        }
-                    } else {
-                        // vectorcall: foo@@N -> foo
-                        name.rsplit_once("@@")
-                            .map(|(base, suffix)| strip_numeric_suffix(base, suffix, name))
-                            .unwrap_or(name)
-                    }
-                }
-                Arch::X86_64 => {
-                    // COFF 64-bit: vectorcall mangling (foo@@N -> foo) also applies on x86_64.
-                    name.rsplit_once("@@")
-                        .map(|(base, suffix)| strip_numeric_suffix(base, suffix, name))
-                        .unwrap_or(name)
-                }
-                Arch::Arm64EC if kind == SymbolExportKind::Text => {
-                    // Arm64EC: `#` prefix distinguishes ARM64EC text symbols from x64 thunks.
-                    name.strip_prefix('#').unwrap_or(name)
-                }
-                _ => name,
-            })
         }
         // ELF: no decoration
         _ => Some(name),
@@ -3211,32 +3229,37 @@ fn linker_with_args(
 
     // Only LLD supports controlling parallelism at the moment.
     let mut tokens = Vec::new();
-    if let LinkerJobs::Explicit(limit) = sess.opts.jobs.linker
+    if let LinkerJobs::Explicit(mode) = sess.opts.jobs.linker
         && flavor.uses_lld()
     {
-        // Try obtaining as many jobserver tokens as possible (within the limit) to run parallel
-        // linking. One token is available implicitly since we are running on the main thread.
-        let client = jobserver::client();
+        let threads = if let JobsMode::Parallel(limit) = mode {
+            // Try obtaining as many jobserver tokens as possible (within the limit) to run parallel
+            // linking. One token is available implicitly since we are running on the main thread.
+            let client = jobserver::client();
 
-        let mut unsupported = false;
-        for _ in 0..limit.get() - 1 {
-            match client.try_acquire() {
-                Ok(Some(token)) => tokens.push(token),
-                Ok(None) => {}
-                Err(e) if e.kind() == io::ErrorKind::Unsupported => {
-                    assert!(tokens.is_empty());
-                    unsupported = true;
-                    break;
+            let mut unsupported = false;
+            for _ in 0..limit.get() - 1 {
+                match client.try_acquire() {
+                    Ok(Some(token)) => tokens.push(token),
+                    Ok(None) => {}
+                    Err(e) if e.kind() == io::ErrorKind::Unsupported => {
+                        assert!(tokens.is_empty());
+                        unsupported = true;
+                        break;
+                    }
+                    Err(e) => bug!("IO error when acquiring jobserver token: {e}"),
                 }
-                Err(e) => bug!("IO error when acquiring jobserver token: {e}"),
             }
-        }
+
+            // Error on the side of oversubscription if non-blocking token acquiring is unsupported.
+            // Linking is typically the last step in a multi-crate project build,
+            // so the resources should usually be free.
+            if unsupported { limit.get() } else { 1 + tokens.len() }
+        } else {
+            1
+        };
 
         let prefix = if sess.target.is_like_windows { "/threads:" } else { "--threads=" };
-        // Error on the side of oversubscription if non-blocking token acquiring is unsupported.
-        // Linking is typically the last step in a multi-crate project build,
-        // so the resources should usually be free.
-        let threads = if unsupported { limit.get() } else { 1 + tokens.len() };
         cmd.link_arg(format!("{prefix}{threads}"));
     }
 

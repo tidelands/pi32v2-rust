@@ -10,7 +10,7 @@ JieLi's pi32v2, the CPU of the AC79 chips (such as the AC791N in M-VAVE's FM-1 a
 
 ## Requirements
 
-The code generator is the PI32V2 target of the [pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm) fork of
+The code generator is the PI32V2 target of the [pi32v2-llvm](https://github.com/tidelands/pi32v2-llvm) fork of
 LLVM, which upstream LLVM doesn't have: build rustc against that LLVM (`llvm-config` in `bootstrap.toml`), not against
 its own `src/llvm-project`. Its `pi32v2` branch is LLVM 23.1.8; it has to be release `pi32v2-23.1.8-6` or
 later. An earlier one doesn't know the target feature `copex`, and rustc stops at any program for the target
@@ -45,8 +45,8 @@ later. An earlier one doesn't know the target feature `copex`, and rustc stops a
   them adds that library to its link; one that only loads and stores needs nothing. There are no 64-bit atomics.
   8- and 16-bit atomics need the toolchain of release `pi32v2-23.1.6-1` or later: before it, the runtime's 1- and
   2-byte functions mishandled a compare-and-swap whose expected value has its top bit set
-  ([pi32v2-isa#3](https://github.com/jvitkauskas/pi32v2-isa/pull/3)), and the compiler stopped on such an atomic
-  kept on the stack ([pi32v2-llvm#2](https://github.com/jvitkauskas/pi32v2-llvm/pull/2)).
+  ([pi32v2-isa#3](https://github.com/tidelands/pi32v2-isa/pull/3)), and the compiler stopped on such an atomic
+  kept on the stack ([pi32v2-llvm#2](https://github.com/tidelands/pi32v2-llvm/pull/2)).
 - Panics: a trap is `btbclr`, which the AC791N takes as an illegal instruction (its CPU exception, with `EMU_MSG` 2),
   followed by a branch to itself. `-C panic=immediate-abort` needs no `abort` function.
 - Linking: `ld.lld` from the pi32v2 LLVM toolchain, with a linker script of your own. rustc has no object-file
@@ -81,7 +81,7 @@ the flags in `psr` are clobbered unless `preserves_flags`. Interrupt handlers ar
 ## Testing
 
 There's no test runner for the target. Programs run on the hardware, for example from RAM with M-Flasher's
-`run-ram`, as [m-apps](https://github.com/jvitkauskas/m-apps) does.
+`run-ram`, as [m-apps](https://github.com/tidelands/m-apps) does.
 
 ## Cross-compilation toolchains and C code
 
@@ -92,7 +92,7 @@ between the two languages.
 
 ## Code size
 
-Measured on [m-bootloader](https://github.com/jvitkauskas/m-bootloader)'s port to Rust, 17 KB of code:
+Measured on [m-bootloader](https://github.com/tidelands/m-bootloader)'s port to Rust, 17 KB of code:
 
 - **`opt-level = "s"`, or `"z"` with `-inline-minsize-hint-threshold=50`.** Plain `"z"` is about 8% bigger than `"s"`:
   size-minimum code inlines almost nothing, and the smallest helpers of `core` (an iterator's `next`, a slice's

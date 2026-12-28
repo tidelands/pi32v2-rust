@@ -10,7 +10,7 @@
 #   package.py --src RUST --llvm PI32V2_LLVM --build BUILD_DIR --out OUT_DIR --version VERSION
 #              [--llvm-release TAG] [--toolchain DIR] [--tests] [--launcher ccache]
 #
-# rustc is linked against the LLVM in PI32V2_LLVM (a checkout of jvitkauskas/pi32v2-llvm), which this builds
+# rustc is linked against the LLVM in PI32V2_LLVM (a checkout of tidelands/pi32v2-llvm), which this builds
 # first, with the backends for this computer and for pi32v2. --toolchain is an unpacked pi32v2 LLVM toolchain
 # release: with it, the checks also link pi32v2 programs with its ld.lld. --tests also runs the port's compiler
 # tests.
@@ -222,12 +222,12 @@ def notes(src, llvm_src, prefix, name, host, llvm_release):
     shutil.copy(llvm_src / "llvm" / "LICENSE.TXT", prefix / "LICENSE-LLVM.TXT")
     for f in ("COPYRIGHT", "LICENSE-MIT", "LICENSE-APACHE"):
         shutil.copy(src / f, prefix / f)
-    paired = (f"the pi32v2 LLVM toolchain {llvm_release} (https://github.com/jvitkauskas/pi32v2-llvm/releases)"
+    paired = (f"the pi32v2 LLVM toolchain {llvm_release} (https://github.com/tidelands/pi32v2-llvm/releases)"
               if llvm_release else "the pi32v2 LLVM toolchain of the same LLVM (VERSION)")
     (prefix / "README.txt").write_text(f"""pi32v2 Rust ({name})
 
 rustc with the target pi32v2-unknown-none: pi32v2 is the CPU core of JieLi's AC79 chips (the AC791N in the
-M-VAVE FM-1 and SMK-37). From https://github.com/jvitkauskas/pi32v2-rust. Unofficial; not affiliated with the
+M-VAVE FM-1 and SMK-37). From https://github.com/tidelands/pi32v2-rust. Unofficial; not affiliated with the
 Rust project, JieLi or M-VAVE.
 
   bin/rustc, bin/rustdoc                  for {host}{' (' + needs + ')' if needs else ''}
@@ -251,7 +251,7 @@ ld.lld, which rustc runs as "ld.lld": put that toolchain's bin/ on PATH, or name
 -C linker-plugin-lto its LLVM generates the code, so it has to be that release or a later one of the same LLVM.
 This computer needs its own C toolchain too, for build scripts and macros.
 
-Documentation: https://github.com/jvitkauskas/pi32v2-rust/blob/pi32v2/README-PI32V2.md and
+Documentation: https://github.com/tidelands/pi32v2-rust/blob/pi32v2/README-PI32V2.md and
 src/doc/rustc/src/platform-support/pi32v2-unknown-none.md there.
 
 Licence: Rust's, MIT OR Apache-2.0 (COPYRIGHT, LICENSE-MIT, LICENSE-APACHE). rustc contains LLVM, which is

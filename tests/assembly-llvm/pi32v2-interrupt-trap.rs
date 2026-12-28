@@ -14,7 +14,7 @@ extern crate minicore;
 use minicore::*;
 
 #[rustc_intrinsic]
-pub fn abort() -> !;
+pub fn abort_immediate() -> !;
 
 unsafe extern "C" {
     fn tick();
@@ -38,7 +38,7 @@ pub extern "pi32v2-interrupt" fn timer_isr() {
 // CHECK-NEXT: goto -2
 #[no_mangle]
 pub fn stop() -> ! {
-    abort()
+    abort_immediate()
 }
 
 // A call in asm writes rets: with clobber_abi("C"), a function with no other call saves its own.
